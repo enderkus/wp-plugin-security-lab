@@ -1,0 +1,98 @@
+# Opengrep port of the original Semgrep 'join mode' rule.
+#
+# Opengrep does not support 'mode: join', so the two sub-rules of the original
+# rule have been merged into a single search-mode rule:
+#   1. Match every function/method definition ($CALLBACK) that does not perform
+#      a capability/nonce check.
+#   2. Capture the whole PHP file into $FILE (pattern-regex) and use
+#      'metavariable-pattern' to require that the same file contains an
+#      add_action() call registering a function with the same name on one of
+#      the sensitive hooks.
+# This is equivalent to the original join conditions:
+#   add-action-results.path      == no-auth-functions-results.path
+#   add-action-results.$CALLBACK == no-auth-functions-results.$CALLBACK
+#
+# Opengrep note: unlike Semgrep, a pattern such as "if (...) { ... }" does NOT
+# match an if statement that has an else branch, so an explicit
+# "if (...) { ... } else { ... }" variant is needed.
+rules:
+- id: wp-ajax-hook-missing-auth
+  languages: [php]
+  message: This callback function is callable via an AJAX hook, but did not have capability or nonce checks implemented
+    , which might indicate a missing authorization vulnerability.
+  severity: MEDIUM
+  patterns:
+    # Whole file content after the first PHP open tag (the "<?php" tag itself
+    # cannot be parsed as a PHP snippet by metavariable-pattern).
+    - pattern-regex: (?s)\A.*?<\?php(?P<FILE>.*)\z
+
+    # --- former sub-rule "no-auth-functions-results" ---
+    - pattern: |
+        function $CALLBACK(...) {
+          ...
+        }
+    - pattern-not:
+        patterns:
+          - pattern-either:
+              - pattern: |
+                  function $CALLBACK(...) {
+                    ...
+                    if (<... $WP_VERIFY(...) ...>)
+                    {
+                      ...
+                    }
+                    ...
+                  }
+              - pattern: |
+                  function $CALLBACK(...) {
+                    ...
+                    if (<... $WP_VERIFY(...) ...>)
+                    {
+                      ...
+                    }
+                    else
+                    {
+                      ...
+                    }
+                    ...
+                  }
+          - metavariable-regex:
+              metavariable: $WP_VERIFY
+              regex: (current_user_can|wp_verify_nonce|check_ajax_referer|check_admin_referer)
+    - pattern-not: function $CALLBACK(...) { ... check_ajax_referer(...); ... }
+    - pattern-not: function $CALLBACK(...) { ... check_admin_referer(...); ... }
+
+    # --- former sub-rule "add-action-results" + join conditions ---
+    - metavariable-pattern:
+        metavariable: $FILE
+        language: php
+        patterns:
+          - pattern-either:
+              - pattern: add_action('$ACTION', [..., '$HOOKED'], ...)
+              - pattern: add_action('$ACTION', '$HOOKED', ...)
+          - metavariable-regex:
+              metavariable: $ACTION
+              regex: (admin_init|wp_ajax_.*|admin_post_.*|admin_action_.*|admin_menu|profile_update|personal_options_update)
+          # Only return functions which are called by "add_action()" in the same file.
+          - metavariable-comparison:
+              comparison: str($HOOKED) == str($CALLBACK)
+
+  metadata:
+    technology:
+      - Wordpress Plugins
+      - php
+    owasp:
+      - A01:2021 - Broken Access Control
+    cwe:
+      - "CWE-285: Improper Authorization"
+    vulnerability_class:
+      - Improper Authorization
+    category: security
+    references:
+      - https://www.wordfence.com/blog/2023/02/authorization-vs-intent-why-you-should-always-verify-both/
+      - https://www.wordfence.com/wp-content/uploads/2021/07/Common-WordPress-Vulnerabilities-and-Prevention-Through-Secure-Coding-Best-Practices.pdf (Pages 5-11)
+    subcategory:
+      - vuln
+    likelihood: MEDIUM
+    impact: MEDIUM
+    confidence: MEDIUM

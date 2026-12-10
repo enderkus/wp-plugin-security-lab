@@ -1,0 +1,35 @@
+rules:
+- id: wp-open-redirect-audit
+  mode: taint
+  message: This function can be used to redirect to user supplied URLs. If user
+      input is not sanitised or validated, this could lead to Open Redirect
+      vulnerabilities. Use "wp_safe_redirect()" to prevent this kind of attack.
+  languages: [php]
+  severity: WARNING
+  options:
+    taint_assume_safe_numbers: true
+    taint_assume_safe_booleans: true
+    # taint_assume_safe_functions: true # Can be enabled if you want to assume that function calls essentially sanitize the input
+    # taint_intrafile: true # Opengrep: intra-file inter-procedural taint analysis (follows tainted data into functions defined in the same file). Same as the --taint-intrafile CLI flag.
+    # interfile: true # Opengrep: cross-file taint analysis. Only takes effect when opengrep is run with --enable-interfile.
+  pattern-sources:
+    - pattern: $_REQUEST
+    - pattern: $_GET
+  pattern-sinks:
+    - pattern: wp_redirect(...)
+    - pattern: header(...)
+  metadata:
+    technology:
+      - php
+    cwe:
+      - "CWE-601: URL Redirection to Untrusted Site ('Open Redirect')"
+    category: security
+    references:
+      - https://patchstack.com/academy/wordpress/vulnerabilities/open-redirect/
+      - https://developer.wordpress.org/reference/functions/wp_redirect/
+      - https://developer.wordpress.org/reference/functions/wp_safe_redirect/
+    subcategory:
+      - vuln
+    likelihood: MEDIUM
+    impact: LOW
+    confidence: MEDIUM

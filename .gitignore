@@ -1,0 +1,10 @@
+# Vendor plugin sources / archives (fetch from wordpress.org instead)
+targets/
+*.zip
+
+# Live Docker test environment (recreate via lab/docker-compose.yml)
+docker-test/
+
+# OS cruft
+.DS_Store
+**/.DS_Store
