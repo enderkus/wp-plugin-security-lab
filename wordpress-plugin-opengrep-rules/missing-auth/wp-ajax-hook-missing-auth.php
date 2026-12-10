@@ -305,4 +305,104 @@ function never_called($var)
     return 1;
 }
 
+class CompatNavPage {
+
+    public function register() {
+        add_action( 'admin_menu', array( $this, 'add_page' ) );
+    }
+
+    // ok: wp-ajax-hook-missing-auth
+    public function add_page(): void {
+        $this->hook_suffix = (string) add_management_page(
+            __( 'CompatNav', 'compatnav' ),
+            __( 'CompatNav', 'compatnav' ),
+            self::capability(),
+            'compatnav',
+            array( $this, 'render' )
+        );
+    }
+
+    public function render(): void {
+        if ( ! current_user_can( self::capability() ) ) {
+            wp_die();
+        }
+        echo 'page';
+    }
+}
+
+// ok: wp-ajax-hook-missing-auth
+function tools_page_only() {
+    add_submenu_page( 'tools.php', 'X', 'X', 'manage_options', 'x', 'x_render' );
+}
+add_action( 'admin_menu', 'tools_page_only' );
+
+// ok: wp-ajax-hook-missing-auth
+function devdome_admin_menu() {
+    $hook = add_menu_page( 'Scanner', 'Scanner', devdome_manage_cap(), 'scanner', 'scanner_render' );
+}
+add_action( 'admin_menu', 'devdome_admin_menu' );
+
+// ruleid: wp-ajax-hook-missing-auth
+function menu_page_saves_post() {
+    add_management_page( 'X', 'X', 'manage_options', 'x', 'x_render' );
+    if ( isset( $_POST['x'] ) ) {
+        update_option( 'x', $_POST['x'] );
+    }
+}
+add_action( 'admin_menu', 'menu_page_saves_post' );
+
+// ruleid: wp-ajax-hook-missing-auth
+function menu_page_weak_cap() {
+    add_management_page( 'X', 'X', 'read', 'x', 'x_render' );
+}
+add_action( 'admin_menu', 'menu_page_weak_cap' );
+
+class GuardHelperTests {
+
+    private static function guard( $action ) {
+        if ( ! current_user_can( 'manage_options' ) ) {
+            wp_die();
+        }
+        check_admin_referer( $action );
+    }
+
+    // ok: wp-ajax-hook-missing-auth
+    public static function connect() {
+        self::guard( 'x_connect' );
+        update_option( 'x', 1 );
+    }
+
+    public function can_edit() {
+        return current_user_can( 'edit_posts' );
+    }
+
+    // ok: wp-ajax-hook-missing-auth
+    public function guarded_by_condition() {
+        if ( ! $this->can_edit() ) {
+            wp_die();
+        }
+        update_option( 'y', 1 );
+    }
+
+    public function register_own() {
+        add_action( 'wp_ajax_guard_connect', array( __CLASS__, 'connect' ) );
+        add_action( 'wp_ajax_guard_condition', array( $this, 'guarded_by_condition' ) );
+    }
+}
+
+// ok: wp-ajax-hook-missing-auth
+function settings_register_only() {
+    register_setting( 'group', 'opt' );
+}
+add_action( 'admin_init', 'settings_register_only' );
+
+// ruleid: wp-ajax-hook-missing-auth
+function settings_register_and_saves() {
+    register_setting( 'group', 'opt2' );
+    if ( isset( $_POST['opt2'] ) ) {
+        update_option( 'opt2', $_POST['opt2'] );
+    }
+}
+add_action( 'admin_init', 'settings_register_and_saves' );
+
 ?>

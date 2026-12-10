@@ -1,0 +1,32 @@
+rules:
+  - id: wpai-mcp-public-ability
+    languages: [php]
+    severity: MEDIUM
+    message: >-
+      This ability is marked `mcp.public => true`. In the bundled mcp-adapter,
+      publicly exposed abilities are executable through the default MCP server,
+      whose transport permission floor is only `read` — i.e. any logged-in user
+      (Subscriber included) can call them, subject only to the ability's own
+      permission_callback. Exposing an ability on the public MCP surface must be
+      a reviewed decision, not a metadata flag.
+    pattern-either:
+      - pattern: |
+          [..., 'mcp' => [..., 'public' => true, ...], ...]
+      - pattern: |
+          array(..., 'mcp' => array(..., 'public' => true, ...), ...)
+    metadata:
+      category: security
+      technology:
+        - Wordpress Plugins
+        - php
+      owasp:
+        - A01:2021 - Broken Access Control
+      cwe:
+        - "CWE-284: Improper Access Control"
+      vulnerability_class:
+        - Improper Access Control
+      subcategory:
+        - audit
+      likelihood: LOW
+      impact: MEDIUM
+      confidence: MEDIUM

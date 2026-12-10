@@ -1,0 +1,32 @@
+rules:
+  - id: wpai-shell-exec
+    languages: [php]
+    severity: ERROR
+    message: >-
+      OS command execution (`exec`/`shell_exec`/`system`/`passthru`/`popen`/
+      `proc_open`/`pcntl_exec`) in a WordPress plugin. Even when the argument is
+      not obviously request-derived, this is a command-injection sink and almost
+      never needed in a plugin — and a plugin that is *willing* to call a shell
+      is the layer an autonomous AI/MCP agent reaches for. Prefer core APIs.
+    pattern-either:
+      - pattern: exec(...)
+      - pattern: shell_exec(...)
+      - pattern: system(...)
+      - pattern: passthru(...)
+      - pattern: popen(...)
+      - pattern: proc_open(...)
+      - pattern: pcntl_exec(...)
+    metadata:
+      category: security
+      technology:
+        - Wordpress Plugins
+        - php
+      owasp:
+        - A03:2021 - Injection
+      cwe:
+        - "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+      subcategory:
+        - vuln
+      likelihood: LOW
+      impact: HIGH
+      confidence: HIGH

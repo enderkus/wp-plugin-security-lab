@@ -1,0 +1,44 @@
+rules:
+  - id: wpai-lfi-include-request
+    mode: taint
+    languages: [php]
+    severity: HIGH
+    message: >-
+      User-controlled data flows into `include`/`require`/`readfile`/
+      `file_get_contents`. If the path is request-derived this is Local File
+      Inclusion (and SSRF for `file_get_contents`). Never build an include path
+      from user input; map to a fixed allow-list of files.
+    options:
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+    pattern-sinks:
+      - pattern: include(...)
+      - pattern: include_once(...)
+      - pattern: require(...)
+      - pattern: require_once(...)
+      - pattern: readfile(...)
+      - pattern: file_get_contents(...)
+      - pattern: highlight_file(...)
+      - pattern: show_source(...)
+    pattern-sanitizers:
+      - pattern: sanitize_file_name(...)
+      - pattern: basename(...)
+      - pattern: sanitize_key(...)
+    metadata:
+      category: security
+      technology:
+        - Wordpress Plugins
+        - php
+      owasp:
+        - A03:2021 - Injection
+      cwe:
+        - "CWE-98: Improper Control of Filename for Include/Require Statement in PHP Program ('PHP Remote File Inclusion')"
+      subcategory:
+        - vuln
+      likelihood: MEDIUM
+      impact: HIGH
+      confidence: MEDIUM

@@ -1,0 +1,69 @@
+# ZIP AI 0.0.26 — verification transcript
+# Date: 2026-12-10   WP: 7.2 (docker-test/zipai, port 8091)   zip-ai: 0.0.26 (active)
+# Attacker: Subscriber 'sub1' via a WordPress Application Password.
+# WP 7.2 is required because the Abilities API (wp_register_ability) does not
+# exist on the main lab's WP 6.7.2 — without it the mcp-adapter bails and the
+# default server is never created.
+
+## Environment checks
+$ wp core version                                                  -> 7.2
+$ wp eval 'var_dump(function_exists("wp_register_ability"));'      -> bool(true)
+$ wp plugin list | grep zip-ai                                     -> calculator... zip-ai  active  0.0.26
+
+## REST routes registered
+$ curl .../index.php?rest_route=/ | grep mcp
+  /zip-ai/v1/mcp
+  /mcp
+  /mcp/mcp-adapter-default-server                                  # <-- the bundled default server
+
+## Control: Application Password works (after WP_ENVIRONMENT_TYPE=local)
+$ curl -u admin:$ADMAPP .../wp/v2/users/me
+  {"id":1,"name":"admin",...}
+$ curl -u sub1:$SUBAPP  .../wp/v2/users/me
+  {"id":2,"name":"sub1",...}
+
+## 1) The finding — Subscriber reaches the bundled MCP default server
+POST .../index.php?rest_route=/mcp/mcp-adapter-default-server
+     {"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}      (Basic auth: sub1)
+-> HTTP 200, header Mcp-Session-Id: 59e38e11-67e9-4c23-adc7-ad1c9b1a6dd2
+   {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25",...,"serverInfo":{"name":"MCP Adapter Default Server","version":"v1.0.0"},...}}
+
+SUBSCRIBER tools/list  (with Mcp-Session-Id)
+-> ["mcp-adapter-discover-abilities",
+    "mcp-adapter-get-ability-info",
+    "mcp-adapter-execute-ability"]
+
+SUBSCRIBER tools/call mcp-adapter-discover-abilities
+-> {"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\"abilities\":[]}"}],...,"isError":false}}
+
+SUBSCRIBER tools/call mcp-adapter-execute-ability
+     ability_name = zipai/get-site-context
+-> {"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":
+     "Ability \"zipai\/get-site-context\" is not exposed via MCP (mcp.public!=true)"}],"isError":true}}
+
+   => the Subscriber is admitted (read floor), but zip-ai's abilities are NOT
+      mcp.public, so execute-ability refuses them. The exposure is site-wide.
+
+## 2) ZIP AI's own REST surface rejects a Subscriber (contrast)
+sub POST /zip-ai/v1/mcp           -> 403
+sub GET  /zip-ai/v1/snippets      -> 403  "You do not have permission to manage snippets."
+sub POST /zip-ai/v1/browser-token -> 403
+sub POST /zip-ai/v1/site-scan     -> 403
+
+## 3) --taint-intrafile demonstration (source and sink in different functions)
+fixture: echo($value) in one function; zipai_render_value($_GET['q']) in another.
+  baseline            : no findings
+  --taint-intrafile   : 1 finding (at the echo sink)
+
+## 4) Scans
+wp rules, default              -> 256 findings
+wp rules, --taint-intrafile    -> 256 findings (0 added / 0 removed)
+combined (wp + custom + p/php) -> 258 findings
+  wp-missing-direct-access-check      251   (FP: fires on nearly every file)
+  wp-ajax-hook-missing-auth             4   (FP: all read; nonce+cap or non-hook)
+  wpai-mcp-default-transport-read      2   (the finding — McpAdapter.php:114, HttpTransport.php:119)
+  wp-open-redirect-audit                1   (FP: wp_safe_redirect to admin_url())
+
+## 5) Custom-rule sanity check against real code
+calculator-builder 1.6.2 : wpai-lfi-include-request -> admin/page-main.php:74   (CVE-2025-26760 sink)
+calculator-builder 1.6.3 : wpai-lfi-include-request -> admin/page-main.php:86   (now whitelisted; triage)

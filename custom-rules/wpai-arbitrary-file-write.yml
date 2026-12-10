@@ -1,0 +1,58 @@
+rules:
+  - id: wpai-arbitrary-file-write
+    mode: taint
+    languages: [php]
+    severity: HIGH
+    message: >-
+      User-controlled data reaches the PATH argument of a filesystem write
+      (`file_put_contents`, `fopen`, `unlink`) or of `copy`/`rename` — arbitrary
+      file write / path traversal, which usually escalates to RCE on WordPress.
+      Constrain the path to a fixed directory and sanitize with
+      `sanitize_file_name()` / `basename()`.
+    options:
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+      - pattern: $_FILES
+    # focus-metavariable pins the sink to the path argument: tainted data that
+    # only reaches the CONTENT of a write to a fixed path is not arbitrary file
+    # write (`file_put_contents('/tmp/x', $_POST['body'])` is fine), and matching
+    # the whole call reported each one.
+    pattern-sinks:
+      - patterns:
+          - pattern: file_put_contents($PATH, ...)
+          - focus-metavariable: $PATH
+      - patterns:
+          - pattern: fopen($PATH, ...)
+          - focus-metavariable: $PATH
+      - patterns:
+          - pattern-either:
+              - pattern: unlink($PATH)
+              - pattern: unlink($PATH, ...)
+          - focus-metavariable: $PATH
+      # copy/rename take two paths; either side being tainted is a real signal.
+      - pattern: copy(...)
+      - pattern: rename(...)
+    pattern-sanitizers:
+      - pattern: sanitize_file_name(...)
+      - pattern: sanitize_key(...)
+      - pattern: basename(...)
+      - pattern: intval(...)
+      - pattern: absint(...)
+    metadata:
+      category: security
+      technology:
+        - Wordpress Plugins
+        - php
+      owasp:
+        - A01:2021 - Broken Access Control
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      subcategory:
+        - vuln
+      likelihood: MEDIUM
+      impact: HIGH
+      confidence: MEDIUM

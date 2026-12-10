@@ -1,0 +1,74 @@
+rules:
+  - id: wpai-ssrf-remote-request
+    mode: taint
+    languages: [php]
+    severity: MEDIUM
+    message: >-
+      User-controlled data reaches the URL argument of an unsafe remote-request
+      function (`wp_remote_*`, not the `wp_safe_*` variants). This is a
+      Server-Side Request Forgery sink: an attacker can make the server fetch
+      arbitrary URLs (internal services, cloud metadata). Use
+      `wp_safe_remote_get()` and validate the host, or reject non-public IPs.
+    options:
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+    # focus-metavariable pins the sink to the URL argument: tainted data that
+    # only reaches the BODY of a request with a fixed URL is not SSRF, and
+    # matching the whole call turned every "post a form's email to our fixed
+    # API" into a false positive (verified on a real plugin).
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: wp_remote_get($URL)
+              - pattern: wp_remote_get($URL, ...)
+          - focus-metavariable: $URL
+      - patterns:
+          - pattern-either:
+              - pattern: wp_remote_post($URL)
+              - pattern: wp_remote_post($URL, ...)
+          - focus-metavariable: $URL
+      - patterns:
+          - pattern-either:
+              - pattern: wp_remote_request($URL)
+              - pattern: wp_remote_request($URL, ...)
+          - focus-metavariable: $URL
+      - patterns:
+          - pattern-either:
+              - pattern: wp_remote_head($URL)
+              - pattern: wp_remote_head($URL, ...)
+          - focus-metavariable: $URL
+      - patterns:
+          - pattern-either:
+              - pattern: download_url($URL)
+              - pattern: download_url($URL, ...)
+          - focus-metavariable: $URL
+      - patterns:
+          - pattern-either:
+              - pattern: media_sideload_image($URL)
+              - pattern: media_sideload_image($URL, ...)
+          - focus-metavariable: $URL
+    pattern-sanitizers:
+      - pattern: esc_url_raw(...)
+      - pattern: esc_url(...)
+      - pattern: sanitize_url(...)
+      - pattern: sanitize_text_field(...)
+      - pattern: intval(...)
+      - pattern: absint(...)
+    metadata:
+      category: security
+      technology:
+        - Wordpress Plugins
+        - php
+      owasp:
+        - A10:2021 - Server-Side Request Forgery (SSRF)
+      cwe:
+        - "CWE-918: Server-Side Request Forgery (SSRF)"
+      subcategory:
+        - vuln
+      likelihood: MEDIUM
+      impact: MEDIUM
+      confidence: MEDIUM

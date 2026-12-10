@@ -1,0 +1,152 @@
+# Bug-bounty analogue of the "Cost Calculator Builder" class of CVE
+# (missing capability check behind a nonce). Nonces prevent CSRF; they do NOT
+# authorize. A privileged handler that verifies a nonce but never checks a
+# capability is reachable by every authenticated user.
+#
+# Implemented as a single search-mode rule (Opengrep has no join mode): the
+# callback function is matched, and the whole file is captured with
+# pattern-regex + metavariable-pattern to confirm the same file registers the
+# same function on a sensitive hook.
+#
+# Both halves accept the shapes real plugins actually use:
+#   - the nonce/verify call as a bare statement or inside an if;
+#   - the capability check as a bare call, inside an if, or through a WRAPPER
+#     (Capabilities::current_user_can_scan(), $this->can_edit(),
+#     my_user_can_scan() …) — plugins routinely wrap it, and missing that made
+#     every wrapped handler a false positive.
+rules:
+  - id: wpai-ajax-nonce-only
+    languages: [php]
+    severity: HIGH
+    message: >-
+      This handler verifies a nonce but never calls `current_user_can()`. A nonce
+      only proves the request came from this user (CSRF protection) — it is not
+      an authorization decision. Any authenticated user can trigger the action.
+    patterns:
+      - pattern-regex: (?s)\A.*?<\?php(?P<FILE>.*)\z
+      - pattern-either:
+          - pattern: |
+              function $CALLBACK(...) {
+                ...
+                $VERIFY(...);
+                ...
+              }
+          - pattern: |
+              function $CALLBACK(...) {
+                ...
+                if (<... $VERIFY(...) ...>) { ... }
+                ...
+              }
+          - pattern: |
+              function $CALLBACK(...) {
+                ...
+                if (<... $VERIFY(...) ...>) { ... } else { ... }
+                ...
+              }
+      - metavariable-regex:
+          metavariable: $VERIFY
+          regex: (wp_verify_nonce|check_ajax_referer|check_admin_referer)
+      # A capability check anywhere in the same function clears the finding:
+      # raw, in an if, or through a wrapper whose name says what it is.
+      - pattern-not: |
+          function $CALLBACK(...) {
+            ...
+            current_user_can(...);
+            ...
+          }
+      - pattern-not: |
+          function $CALLBACK(...) {
+            ...
+            if (<... current_user_can(...) ...>) { ... }
+            ...
+          }
+      - pattern-not: |
+          function $CALLBACK(...) {
+            ...
+            if (<... current_user_can(...) ...>) { ... } else { ... }
+            ...
+          }
+      # Wrapper check, plain or static call: $CAP(...) also matches
+      # Some_Class::current_user_can_scan(...) (verified), so one branch covers
+      # both `my_user_can_scan()` and `Capabilities::current_user_can_scan()`.
+      - pattern-not:
+          patterns:
+            - pattern-either:
+                - pattern: |
+                    function $CALLBACK(...) {
+                      ...
+                      $CAP(...);
+                      ...
+                    }
+                - pattern: |
+                    function $CALLBACK(...) {
+                      ...
+                      if (<... $CAP(...) ...>) { ... }
+                      ...
+                    }
+                - pattern: |
+                    function $CALLBACK(...) {
+                      ...
+                      if (<... $CAP(...) ...>) { ... } else { ... }
+                      ...
+                    }
+            - metavariable-regex:
+                metavariable: $CAP
+                regex: (.*user_can.*|can_[a-z_]*|.*check_permission.*|.*has_cap.*|.*authorize.*)
+      # Wrapper check as an OBJECT method: $this->can_edit(), $caps->can_manage().
+      - pattern-not:
+          patterns:
+            - pattern-either:
+                - pattern: |
+                    function $CALLBACK(...) {
+                      ...
+                      $OBJ->$METHOD(...);
+                      ...
+                    }
+                - pattern: |
+                    function $CALLBACK(...) {
+                      ...
+                      if (<... $OBJ->$METHOD(...) ...>) { ... }
+                      ...
+                    }
+                - pattern: |
+                    function $CALLBACK(...) {
+                      ...
+                      if (<... $OBJ->$METHOD(...) ...>) { ... } else { ... }
+                      ...
+                    }
+            - metavariable-regex:
+                metavariable: $METHOD
+                regex: (.*user_can.*|can_[a-z_]*|.*check_permission.*|.*has_cap.*|.*authorize.*)
+      - metavariable-pattern:
+          metavariable: $FILE
+          language: php
+          patterns:
+            - pattern-either:
+                - pattern: add_action('$ACTION', [..., '$HOOKED'], ...)
+                - pattern: add_action('$ACTION', '$HOOKED', ...)
+                - pattern: add_action('$ACTION', array(..., '$HOOKED', ...), ...)
+                - pattern: add_action('$ACTION', array(..., '$HOOKED'), ...)
+            - metavariable-regex:
+                metavariable: $ACTION
+                regex: (admin_init|wp_ajax_.*|admin_post_.*|admin_action_.*)
+            - metavariable-comparison:
+                comparison: str($HOOKED) == str($CALLBACK)
+    metadata:
+      technology:
+        - Wordpress Plugins
+        - php
+      owasp:
+        - A01:2021 - Broken Access Control
+      cwe:
+        - "CWE-862: Missing Authorization"
+      vulnerability_class:
+        - Improper Authorization
+      subcategory:
+        - vuln
+      likelihood: MEDIUM
+      impact: HIGH
+      confidence: MEDIUM
+      references:
+        - https://www.wordfence.com/blog/2023/02/authorization-vs-intent-why-you-should-always-verify-both/
+        - https://noob3xploiter.medium.com/automating-csrf-detection-in-wordpress-plugins-with-semgrep-52ece2c212b7

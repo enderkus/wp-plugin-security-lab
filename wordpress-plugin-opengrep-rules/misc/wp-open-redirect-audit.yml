@@ -18,6 +18,18 @@ rules:
   pattern-sinks:
     - pattern: wp_redirect(...)
     - pattern: header(...)
+  # Numbers cannot be URLs, so a value cast/forced to an integer cannot be an
+  # open redirect. Added locally to the Opengrep port: a request value that only
+  # reaches a header through absint()/intval() (e.g. a scan/row ID) was a false
+  # positive. Deliberately NOT esc_url/esc_url_raw — they keep the attacker's
+  # host, so they do not stop an open redirect.
+  pattern-sanitizers:
+    - pattern: intval(...)
+    - pattern: absint(...)
+    - pattern: floatval(...)
+    # strlen() returns the length of a string: digits only, so a header value built from it
+    # cannot carry a URL or a CRLF (seen on a Content-Length header of a PDF response).
+    - pattern: strlen(...)
   metadata:
     technology:
       - php

@@ -1,0 +1,45 @@
+rules:
+  - id: wpai-unserialize-user-input
+    mode: taint
+    languages: [php]
+    severity: HIGH
+    message: >-
+      User-controlled data flows into `unserialize()` / `maybe_unserialize()`.
+      If the plugin (or any installed plugin) has a POP chain, this is PHP Object
+      Injection. Pass untrusted input through JSON instead, or use
+      `unserialize($x, ['allowed_classes' => false])`.
+    options:
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+      - pattern: $_COOKIE
+      - pattern: $_FILES
+    pattern-sinks:
+      - patterns:
+          - pattern: unserialize(...)
+          - pattern-not-inside: unserialize(..., ['allowed_classes' => false])
+      - pattern: maybe_unserialize(...)
+    pattern-sanitizers:
+      - pattern: intval(...)
+      - pattern: absint(...)
+      - pattern: floatval(...)
+      - pattern: sanitize_key(...)
+    metadata:
+      category: security
+      technology:
+        - Wordpress Plugins
+        - php
+      owasp:
+        - A08:2021 - Software and Data Integrity Failures
+      cwe:
+        - "CWE-502: Deserialization of Untrusted Data"
+      subcategory:
+        - vuln
+      likelihood: MEDIUM
+      impact: HIGH
+      confidence: MEDIUM
+      references:
+        - https://patchstack.com/academy/wordpress/vulnerabilities/php-object-injection/

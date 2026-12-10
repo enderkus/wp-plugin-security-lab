@@ -13,6 +13,7 @@ WordPress eklentilerini [Opengrep](https://github.com/opengrep/opengrep) ile den
 | Yol | Açıklama |
 |---|---|
 | [`wordpress-plugin-opengrep-rules/`](wordpress-plugin-opengrep-rules/) | WordPress'e özel güvenlik kuralları; [muhanLuo/wordpress-plugin-semgrep-rules](https://github.com/muhanLuo/wordpress-plugin-semgrep-rules) (MIT) deposundan **Opengrep'e uyarlandı**. |
+| [`custom-rules/`](custom-rules/) | **Bu proje için yazılan kurallar**; modern AI / agent / MCP eklentilerinin çarptığı hata sınıflarına odaklı: zayıf REST/ability izinleri, MCP açıklığı, nonce'lı ama capsiz handler, SSRF, LFI, keyfi dosya yazma, obje injection, shell çalıştırma. Uyarlanan upstream set'in parçası değildir. |
 | [`lab/`](lab/) | Tek kullanımlık WordPress + MariaDB test sitesi için `docker-compose.yml`. |
 | [`scan-results/`](scan-results/) | Denetlenen eklentiler için ham Opengrep çıktısı (SARIF + JSON). |
 | [`findings/`](findings/) | Kavram kanıtlı (PoC), doğrulanmış zafiyet raporları. |
@@ -21,8 +22,10 @@ WordPress eklentilerini [Opengrep](https://github.com/opengrep/opengrep) ile den
 
 | Eklenti | Sürüm | Sonuç |
 |---|---|---|
-| [ZIP AI](https://wordpress.org/plugins/zip-ai/) | 0.0.26 | İstismar edilebilir zafiyet bulunamadı. REST/abilities/AJAX katmanları yetki + nonce zorunlu kılıyor; tarayıcı bulguları yanlış alarmdı. |
+| [ZIP AI](https://wordpress.org/plugins/zip-ai/) | 0.0.26 | Eklentinin **kendi** kodunda istismar edilebilir açık yok (snippet motoru `edit_plugins` ile, MCP girişi `manage_options` ile korunuyor; ability/route/medya/SSRF sertleştirilmiş). **Düşük–orta sertleştirme:** paketlenmiş `mcp-adapter`, tüm giriş yapmış kullanıcılara (`read` tabanı) açık bir varsayılan MCP sunucusu etkinleştiriyor. Bkz. [findings/zip-ai-audit](findings/zip-ai-audit/REPORT.tr.md) ve [özel kurallar](custom-rules/). |
 | [Animated Live Wall](https://wordpress.org/plugins/animated-live-wall/) | 1.2.8 | **Broken Access Control / IDOR** — bir Editor, ID vererek herhangi bir yazının başlığını değiştirebiliyor. Bkz. [findings/animated-live-wall-idor](findings/animated-live-wall-idor/REPORT.tr.md). |
+| [Calculator Builder](https://wordpress.org/plugins/calculator-builder/) | 1.6.3 | **Yeni, yüksek etkili açık yok.** ≤ 1.6.2'yi etkileyen bilinen **Local File Inclusion (CVE-2025-26760)** açığı **1.6.3'te zaten yamalı** (1.6.2'de yeniden üretildi, 1.6.3'te engellendi; Administrator gerektirir). Kalan düşük önemli konular: `calchub_hide_notice` AJAX aksiyonunda eksik yetkilendirme (Subscriber erişebiliyor) ve toplu silmede CSRF. Bkz. [findings/calculator-builder-audit](findings/calculator-builder-audit/REPORT.tr.md). |
+| [Lord of the Files (blob-mimes)](https://wordpress.org/plugins/blob-mimes/) | 1.5.0 | **SVG sanitizer atlatma → Stored XSS.** Sanitizer 26/27 klasik vektörü engelliyor, ama SMIL `<set>`/`<animate>` href'inde TAB/LF ile bölünmüş `javascript:` zayıf (IRI olmayan) şema kontrolünden sağ kalıyor. Chrome'da uçtan uca yürütme doğrulandı (tıklamayla tetikleniyor). SVG yüklemeye izin veren bir site + yükleme yetkili kullanıcı gerektirir. Bkz. [findings/blob-mimes-svg-sanitizer-bypass](findings/blob-mimes-svg-sanitizer-bypass/REPORT.tr.md). |
 
 ---
 

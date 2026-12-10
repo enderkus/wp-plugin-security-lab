@@ -1,0 +1,33 @@
+rules:
+  - id: wpai-dynamic-call-user-input
+    languages: [php]
+    severity: HIGH
+    message: >-
+      A function is called dynamically using a name taken straight from the
+      request (`$_GET`/`$_POST`/`$_REQUEST`). This is code injection / arbitrary
+      callable invocation — an attacker controls which function runs. Never call
+      a request-supplied name; map an allow-list instead.
+    pattern-either:
+      - pattern: $_GET[...](...)
+      - pattern: $_POST[...](...)
+      - pattern: $_REQUEST[...](...)
+      - pattern: call_user_func($_GET[...], ...)
+      - pattern: call_user_func($_POST[...], ...)
+      - pattern: call_user_func($_REQUEST[...], ...)
+      - pattern: call_user_func_array($_GET[...], ...)
+      - pattern: call_user_func_array($_POST[...], ...)
+      - pattern: call_user_func_array($_REQUEST[...], ...)
+    metadata:
+      category: security
+      technology:
+        - Wordpress Plugins
+        - php
+      owasp:
+        - A03:2021 - Injection
+      cwe:
+        - "CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection')"
+      subcategory:
+        - vuln
+      likelihood: LOW
+      impact: HIGH
+      confidence: MEDIUM

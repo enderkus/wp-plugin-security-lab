@@ -4,10 +4,21 @@ rules:
       - php
     severity: LOW
     message: This PHP file did not include a check for direct access. This means that a user could navigate to this file directly, which can lead to server-side errors and data leaks.
+    # WordPress-generated translation data files ("*.l10n.php": "return array( ... );", no output,
+    # no side effects) do nothing when opened directly, so they are not findings.
+    paths:
+      exclude:
+        - "*.l10n.php"
     patterns:
       - pattern-regex: (?s)\A.*\Z
+      # WP_UNINSTALL_PLUGIN is the correct guard for uninstall.php, the other names cover the
+      # common loader-file guards.
       - pattern-not-regex: 
-          "defined\\(.*(ABSPATH|WPINC|WP_CONTENT_DIR|WP_PLUGIN_DIR).*\\)"
+          "defined\\(.*(ABSPATH|WPINC|WP_CONTENT_DIR|WP_PLUGIN_DIR|WP_UNINSTALL_PLUGIN).*\\)"
+      # "Silence is golden" index.php stubs contain no code at all: direct access to them does
+      # nothing, so they are not findings (seen as pure noise on every bundled vendor folder).
+      - pattern-not-regex:
+          '(?s)\A<\?php(?:\s|//[^\n]*|#[^\n]*|/\*.*?\*/)*\z'
     metadata:
       category: security
       confidence: HIGH

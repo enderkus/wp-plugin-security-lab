@@ -1,0 +1,88 @@
+# Unauthenticated state change — one of the highest-yield bug classes in
+# WordPress plugin bug bounties.
+#
+# `wp_ajax_nopriv_*` / `admin_post_nopriv_*` handlers run with NO user: every
+# visitor, account or not, can reach them. A nonce is NOT a mitigation there the
+# way developers assume — an anonymous visitor can fetch their own nonce — so if
+# such a handler drives a write of site state (options, posts, user meta, DB
+# rows, files), and the write was not deliberately public, it is an
+# authorization bug (CSRF on top when it is cross-site reachable).
+#
+# The finding is reported at the nopriv `add_action` line. Opengrep has no join
+# mode / call graph, so the write is matched anywhere in the SAME FILE as the
+# registration, not necessarily inside the hooked function. That is deliberate:
+# real handlers routinely delegate the write to a helper (verified on
+# wp-postratings: ajax_vote() → process_vote() → record()), and a stricter
+# same-function rule misses every one of them. The cost is that the file may
+# also contain an unrelated writer — read the handler before reporting; the
+# finding is a surface, not a verdict.
+#
+# Triage order: (1) is the hooked function itself writing? (2) if not, does it
+# call the writer? (3) is the write public by design (a vote, a view counter, a
+# login) or site state that should be privileged?
+rules:
+  - id: wpai-nopriv-handler-state-change
+    languages: [php]
+    severity: HIGH
+    message: >-
+      This UNAUTHENTICATED handler (`wp_ajax_nopriv_` / `admin_post_nopriv_`) is
+      registered in a file that performs a state-changing write. Any visitor —
+      with no account — can reach the nopriv action, and a nonce does not protect
+      a logged-out request the way it protects an admin. Confirm the write the
+      handler drives is meant to be public; otherwise add a capability check or
+      move the action to an authenticated hook/route.
+    patterns:
+      - pattern-regex: (?s)\A.*?<\?php(?P<FILE>.*)\z
+      - pattern-either:
+          - pattern: add_action('$ACTION', $CALLBACK, ...)
+          - pattern: add_action('$ACTION', $CALLBACK)
+      - metavariable-regex:
+          metavariable: $ACTION
+          regex: (wp_ajax_nopriv_|admin_post_nopriv_)
+      - metavariable-pattern:
+          metavariable: $FILE
+          language: php
+          pattern-either:
+            - pattern: update_option(...)
+            - pattern: update_site_option(...)
+            - pattern: add_option(...)
+            - pattern: delete_option(...)
+            - pattern: update_post_meta(...)
+            - pattern: update_user_meta(...)
+            - pattern: update_user_option(...)
+            - pattern: delete_user_meta(...)
+            - pattern: wp_update_post(...)
+            - pattern: wp_insert_post(...)
+            - pattern: wp_delete_post(...)
+            - pattern: wp_update_user(...)
+            - pattern: wp_insert_user(...)
+            - pattern: wp_delete_user(...)
+            - pattern: set_role(...)
+            - pattern: add_role(...)
+            - pattern: add_cap(...)
+            - pattern: file_put_contents(...)
+            - pattern: move_uploaded_file(...)
+            - pattern: $WPDB->query(...)
+            - pattern: $WPDB->insert(...)
+            - pattern: $WPDB->update(...)
+            - pattern: $WPDB->delete(...)
+    metadata:
+      technology:
+        - Wordpress Plugins
+        - php
+      owasp:
+        - A01:2021 - Broken Access Control
+      cwe:
+        - "CWE-862: Missing Authorization"
+        - "CWE-352: Cross-Site Request Forgery (CSRF)"
+      vulnerability_class:
+        - Improper Authorization
+        - Cross-Site Request Forgery
+      subcategory:
+        - vuln
+      likelihood: MEDIUM
+      impact: HIGH
+      confidence: MEDIUM
+      references:
+        - https://www.wordfence.com/blog/2023/02/authorization-vs-intent-why-you-should-always-verify-both/
+        - https://developer.wordpress.org/reference/hooks/wp_ajax_nopriv_action/

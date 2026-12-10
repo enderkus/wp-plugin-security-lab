@@ -13,6 +13,7 @@ A small, reproducible lab for auditing WordPress plugins with [Opengrep](https:/
 | Path | Description |
 |---|---|
 | [`wordpress-plugin-opengrep-rules/`](wordpress-plugin-opengrep-rules/) | WordPress-specific security rules, **ported to Opengrep** from [muhanLuo/wordpress-plugin-semgrep-rules](https://github.com/muhanLuo/wordpress-plugin-semgrep-rules) (MIT). |
+| [`custom-rules/`](custom-rules/) | **Rules written for this project**, aimed at the bug classes modern AI / agent / MCP plugins get hit on: weak REST/ability permissions, MCP exposure, nonce-without-capability, SSRF, LFI, arbitrary file write, object injection, shell execution. Not part of the ported upstream set. |
 | [`lab/`](lab/) | `docker-compose.yml` for a throwaway WordPress + MariaDB test site. |
 | [`scan-results/`](scan-results/) | Raw Opengrep output (SARIF + JSON) for the plugins audited. |
 | [`findings/`](findings/) | Verified vulnerability reports with proof-of-concept. |
@@ -21,8 +22,10 @@ A small, reproducible lab for auditing WordPress plugins with [Opengrep](https:/
 
 | Plugin | Version | Result |
 |---|---|---|
-| [ZIP AI](https://wordpress.org/plugins/zip-ai/) | 0.0.26 | No exploitable vulnerability found. REST/abilities/AJAX all enforce capabilities + nonces; scanner hits were false positives. |
+| [ZIP AI](https://wordpress.org/plugins/zip-ai/) | 0.0.26 | No exploitable flaw in the plugin's **own** code (snippet engine gated on `edit_plugins`, MCP ingress on `manage_options`, abilities/routes/media/SSRF hardened). **Low–medium hardening:** the vendored `mcp-adapter` enables a default MCP server reachable by any logged-in user (`read` floor). See [findings/zip-ai-audit](findings/zip-ai-audit/REPORT.md) and the [custom rules](custom-rules/). |
 | [Animated Live Wall](https://wordpress.org/plugins/animated-live-wall/) | 1.2.8 | **Broken Access Control / IDOR** — an Editor can change the title of any post by ID. See [findings/animated-live-wall-idor](findings/animated-live-wall-idor/REPORT.md). |
+| [Calculator Builder](https://wordpress.org/plugins/calculator-builder/) | 1.6.3 | **No new high-impact flaw.** The known **Local File Inclusion (CVE-2025-26760)** affecting ≤ 1.6.2 is **already patched in 1.6.3** (reproduced on 1.6.2, blocked on 1.6.3; requires Administrator). Remaining low-severity issues: missing authorization on the `calchub_hide_notice` AJAX action (reachable by a Subscriber) and CSRF on bulk delete. See [findings/calculator-builder-audit](findings/calculator-builder-audit/REPORT.md). |
+| [Lord of the Files (blob-mimes)](https://wordpress.org/plugins/blob-mimes/) | 1.5.0 | **SVG sanitizer bypass → Stored XSS.** The SVG sanitizer blocks 26/27 classic vectors, but `javascript:` split by a TAB/LF inside a SMIL `<set>`/`<animate>` href survives its weak non-IRI scheme check. End-to-end execution confirmed in Chrome (click-triggered). Requires a site that allows SVG uploads + an upload-capable user. See [findings/blob-mimes-svg-sanitizer-bypass](findings/blob-mimes-svg-sanitizer-bypass/REPORT.md). |
 
 ---
 

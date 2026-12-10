@@ -62,6 +62,84 @@ rules:
     - pattern-not: function $CALLBACK(...) { ... check_ajax_referer(...); ... }
     - pattern-not: function $CALLBACK(...) { ... check_admin_referer(...); ... }
 
+    # An admin page registration callback: the capability is passed to
+    # add_management_page()/add_menu_page()/... itself, and WordPress enforces it
+    # when the page is requested. Excluded only while the callback does not handle
+    # request data: a callback that also reads $_POST/$_GET keeps the finding (that
+    # is the real bug), and a weak capability (e.g. 'read') keeps it too.
+    - pattern-not:
+        patterns:
+          - pattern-either:
+              - pattern: function $CALLBACK(...) { ... add_management_page($T1, $T2, $CAPABILITY, ...); ... }
+              - pattern: function $CALLBACK(...) { ... add_menu_page($T1, $T2, $CAPABILITY, ...); ... }
+              - pattern: function $CALLBACK(...) { ... add_submenu_page($PARENT, $T1, $T2, $CAPABILITY, ...); ... }
+              - pattern: function $CALLBACK(...) { ... add_options_page($T1, $T2, $CAPABILITY, ...); ... }
+              - pattern: function $CALLBACK(...) { ... add_plugins_page($T1, $T2, $CAPABILITY, ...); ... }
+              - pattern: function $CALLBACK(...) { ... add_users_page($T1, $T2, $CAPABILITY, ...); ... }
+              - pattern: function $CALLBACK(...) { ... add_theme_page($T1, $T2, $CAPABILITY, ...); ... }
+          - metavariable-regex:
+              metavariable: $CAPABILITY
+              regex: .*(manage_options|manage_network_options|manage_network_plugins|edit_theme_options|edit_users|activate_plugins|update_plugins|install_plugins|update_core|capability|current_user_can|_cap|manage_).*
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: function $CALLBACK(...) { ... $_POST[$X]; ... }
+                    - pattern: function $CALLBACK(...) { ... $_GET[$X]; ... }
+                    - pattern: function $CALLBACK(...) { ... $_REQUEST[$X]; ... }
+                    - pattern: function $CALLBACK(...) { ... $_FILES[$X]; ... }
+                    - pattern: function $CALLBACK(...) { ... $_COOKIE[$X]; ... }
+                    - pattern: function $CALLBACK(...) { ... $_POST; ... }
+                    - pattern: function $CALLBACK(...) { ... $_GET; ... }
+                    - pattern: function $CALLBACK(...) { ... $_REQUEST; ... }
+                    - pattern: function $CALLBACK(...) { ... $_FILES; ... }
+                    - pattern: function $CALLBACK(...) { ... $_COOKIE; ... }
+                    - pattern: function $CALLBACK(...) { ... if (<... isset($_POST[$X]) ...>) { ... } ... }
+                    - pattern: function $CALLBACK(...) { ... if (<... isset($_GET[$X]) ...>) { ... } ... }
+                    - pattern: function $CALLBACK(...) { ... if (<... isset($_REQUEST[$X]) ...>) { ... } ... }
+                    - pattern: function $CALLBACK(...) { ... foreach ($_POST as $K => $V) { ... } ... }
+                    - pattern: function $CALLBACK(...) { ... foreach ($_GET as $K => $V) { ... } ... }
+                    - pattern: function $CALLBACK(...) { ... foreach ($_REQUEST as $K => $V) { ... } ... }
+
+    # A call to a helper that is most likely the auth gate itself. Bare calls
+    # only count for gate-style names (guard/permission/authorize): helpers named
+    # that way abort inside, like check_admin_referer does. Bare
+    # current_user_can()/wp_verify_nonce() are NOT accepted here: they only
+    # return a value, and a bare call throws that result away (the real bug).
+    - pattern-not:
+        patterns:
+          - pattern: function $CALLBACK(...) { ... $GUARD(...); ... }
+          - metavariable-regex:
+              metavariable: $GUARD
+              regex: .*(guard|permission|authorize).*
+
+    # A helper whose return value is actually used in an if condition:
+    # if ( ! self::can_edit() ) ..., if ( user_can_scan() ) ... are genuine
+    # capability checks even when the helper hides the capability string.
+    - pattern-not:
+        patterns:
+          - pattern-either:
+              - pattern: function $CALLBACK(...) { ... if (<... $GUARD(...) ...>) { ... } ... }
+              - pattern: function $CALLBACK(...) { ... if (<... $GUARD(...) ...>) { ... } else { ... } ... }
+          - metavariable-regex:
+              metavariable: $GUARD
+              regex: .*(user_can|has_cap|capability|guard|permission|authorize|check_|_check|verify|nonce|[:.>_-]can_|^can_).*
+
+    # A settings registration callback (admin_init + register_setting()): it only
+    # registers the option; nothing is handled here. Kept while it also reads
+    # request data itself, and $CAPABILITY-style checks are not needed.
+    - pattern-not:
+        patterns:
+          - pattern: function $CALLBACK(...) { ... register_setting(...); ... }
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: function $CALLBACK(...) { ... $_POST[$X]; ... }
+                    - pattern: function $CALLBACK(...) { ... $_GET[$X]; ... }
+                    - pattern: function $CALLBACK(...) { ... $_REQUEST[$X]; ... }
+                    - pattern: function $CALLBACK(...) { ... $_POST; ... }
+                    - pattern: function $CALLBACK(...) { ... $_GET; ... }
+                    - pattern: function $CALLBACK(...) { ... $_REQUEST; ... }
+
     # --- former sub-rule "add-action-results" + join conditions ---
     - metavariable-pattern:
         metavariable: $FILE

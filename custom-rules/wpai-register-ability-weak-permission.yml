@@ -1,0 +1,28 @@
+rules:
+  - id: wpai-register-ability-weak-permission
+    languages: [php]
+    severity: MEDIUM
+    message: >-
+      This WordPress ability is registered with a `permission_callback` that only
+      authenticates (`__return_true` / `is_user_logged_in`) and performs no
+      capability check. Abilities can be executed through the Abilities REST
+      route and the MCP/AI surfaces; the callback is the only authorization gate.
+    pattern-either:
+      - pattern: wp_register_ability(..., [..., 'permission_callback' => '__return_true', ...])
+      - pattern: wp_register_ability(..., [..., 'permission_callback' => 'is_user_logged_in', ...])
+    metadata:
+      category: security
+      technology:
+        - Wordpress Plugins
+        - php
+      owasp:
+        - A01:2021 - Broken Access Control
+      cwe:
+        - "CWE-285: Improper Authorization"
+      vulnerability_class:
+        - Improper Authorization
+      subcategory:
+        - vuln
+      likelihood: MEDIUM
+      impact: HIGH
+      confidence: MEDIUM

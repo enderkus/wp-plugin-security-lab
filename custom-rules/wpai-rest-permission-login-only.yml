@@ -1,0 +1,35 @@
+rules:
+  - id: wpai-rest-permission-login-only
+    languages: [php]
+    severity: MEDIUM
+    message: >-
+      This REST route's `permission_callback` only authenticates the caller
+      (`__return_true` / `is_user_logged_in`) and performs no capability check.
+      Authentication is not authorization: every logged-in user — including a
+      Subscriber — can reach the route. Add `current_user_can()` with the
+      narrowest capability the action needs.
+    pattern-either:
+      # single route
+      - pattern: register_rest_route(..., ..., [..., 'permission_callback' => '__return_true', ...], ...)
+      - pattern: register_rest_route(..., ..., [..., 'permission_callback' => 'is_user_logged_in', ...], ...)
+      # array of routes
+      - pattern: register_rest_route(..., ..., [ ..., [..., 'permission_callback' => '__return_true', ...], ...], ...)
+      - pattern: register_rest_route(..., ..., [ ..., [..., 'permission_callback' => 'is_user_logged_in', ...], ...], ...)
+    metadata:
+      category: security
+      technology:
+        - Wordpress Plugins
+        - php
+      owasp:
+        - A01:2021 - Broken Access Control
+      cwe:
+        - "CWE-285: Improper Authorization"
+      vulnerability_class:
+        - Improper Authorization
+      subcategory:
+        - vuln
+      likelihood: MEDIUM
+      impact: HIGH
+      confidence: HIGH
+      references:
+        - https://developer.wordpress.org/rest-api/extending-the-rest-api/adding-custom-endpoints/

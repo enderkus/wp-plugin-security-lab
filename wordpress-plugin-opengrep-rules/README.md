@@ -40,6 +40,18 @@ Additional CLI information can be found with ``opengrep scan --help``.
 | ``wp-ajax-hook-missing-auth``, ``wp-missing-auth-rest-route-closures`` | In Opengrep the pattern ``if (...) { ... }`` does **not** match an ``if`` that has an ``else`` branch (Semgrep does). An explicit ``if (...) { ... } else { ... }`` variant was added, otherwise checks such as ``if (current_user_can(...)) {...} else {...}`` were reported as false positives. |
 | Taint rules | Comments now point to Opengrep's own options: ``taint_intrafile`` (intra-file inter-procedural taint, same as ``--taint-intrafile``) and ``interfile`` (cross-file taint, requires ``--enable-interfile``). Both are disabled by default, as in the original. |
 
+## Local amendments (audit-driven false-positive fixes)
+
+Made while auditing real plugins (Airworthy, CompatNav, Scrumptious, Ubersuggest); all covered by test fixtures.
+
+| Rule | Change |
+| ---- | ------ |
+| ``wp-ajax-hook-missing-auth`` | Callbacks that only register an admin page (``add_management_page()``/``add_menu_page()``/... with a real capability argument — a literal admin cap or a wrapper like ``manage_cap()``) are no longer findings — WordPress enforces the capability when the page is requested. They are still reported when the callback also reads request data (``$_POST``/``$_GET``/...) itself, or when the capability is a weak one (e.g. ``read``). |
+| ``wp-ajax-hook-missing-auth`` | Helper gates are recognized: a bare ``guard()``/``permission()``/``authorize()`` call (helpers that abort inside, like ``check_admin_referer()``) and helper calls whose result is used in an ``if`` (``can_*``, ``check_*``, ``verify*``, ``*nonce*``). Bare ``current_user_can()``/``wp_verify_nonce()`` still count as missing checks: their result is thrown away. |
+| ``wp-ajax-hook-missing-auth`` | ``admin_init`` callbacks that only ``register_setting()`` are no longer findings (kept when they also read request data). |
+| ``wp-missing-direct-access-check`` | ``defined( 'WP_UNINSTALL_PLUGIN' )`` is recognized as a guard (for ``uninstall.php``), comment-only ``index.php`` "Silence is golden" stubs are excluded, and WordPress-generated ``*.l10n.php`` translation data files (they only ``return`` an array) are skipped as noise. |
+| ``wp-open-redirect-audit`` | Numeric sanitizers (``intval()``/``absint()``/``floatval()``) and ``strlen()`` are recognized as making a redirect/header value safe. ``esc_url()`` deliberately is **not**: it keeps the attacker's host, so it does not stop an open redirect. |
+
 ## 5 Tips to Get the Most out of the Rules
 
 ### 1. Test the Rules out Before You Run

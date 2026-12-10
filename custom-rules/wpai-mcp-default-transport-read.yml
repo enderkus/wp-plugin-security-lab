@@ -1,0 +1,34 @@
+rules:
+  - id: wpai-mcp-default-transport-read
+    languages: [php]
+    severity: LOW
+    message: >-
+      The bundled mcp-adapter creates a default MCP server whose transport
+      permission floor is only `read` — i.e. ANY logged-in user (Subscriber
+      included) can call `POST /wp-json/mcp/mcp-adapter-default-server` and run
+      `mcp-adapter/execute-ability`. That tool executes any ability carrying
+      `mcp.public => true` (subject to that ability's own permission_callback).
+      Flagged for audit: a plugin that ships this library exposes an
+      authenticated-to-the-world MCP endpoint unless the default server is
+      disabled or its floor is raised.
+    pattern-either:
+      - pattern: apply_filters('mcp_adapter_default_transport_permission_user_capability', 'read', ...)
+      - pattern: apply_filters('mcp_adapter_create_default_server', true, ...)
+    metadata:
+      category: security
+      technology:
+        - Wordpress Plugins
+        - php
+      owasp:
+        - A01:2021 - Broken Access Control
+      cwe:
+        - "CWE-284: Improper Access Control"
+      vulnerability_class:
+        - Improper Access Control
+      subcategory:
+        - audit
+      likelihood: LOW
+      impact: MEDIUM
+      confidence: HIGH
+      references:
+        - https://github.com/WordPress/mcp-adapter

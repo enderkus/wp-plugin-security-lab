@@ -28,3 +28,6 @@ $redirect_url = get_url((int) $_GET["id"]);
 // ok: wp-open-redirect-audit
 wp_redirect($redirect_url);
 ?>
+$x = $_GET['invoice'];
+// ok: wp-open-redirect-audit
+header('Content-Length: ' . strlen($x));
